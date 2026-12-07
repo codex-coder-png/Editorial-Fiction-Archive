@@ -67,9 +67,12 @@
 
         <div id="auth-error" class="error-banner hidden"></div>
         <button type="submit" id="auth-submit-btn" class="btn btn-primary btn-full">Create & Link Account</button>
+        <button type="button" class="btn btn-secondary btn-full mt-2" onclick="continueAsGuest()">Continue as Guest</button>
+        <p class="hint-text">Guest work stays in this browser until you export it or create an account.</p>
       </form>
 
       <div class="auth-footer-tools">
+        <button type="button" class="btn btn-ghost btn-sm" onclick="startGettingStarted(true)">How Margin works</button>
         <label class="btn btn-ghost btn-sm file-btn">
           Import Full Archive Backup (.json)
           <input type="file" accept=".json" onchange="importFullBackupJSON(event)" hidden />
@@ -105,6 +108,7 @@
         </nav>
 
         <div class="topbar-actions">
+          <button class="btn btn-ghost btn-sm" onclick="startGettingStarted(true)" title="Open the beginner guide">? Guide</button>
           <!-- 1-SECOND SMOOTH CYCLING THEME BUTTON -->
           <button id="theme-cycle-btn" class="btn btn-outline btn-sm" onclick="cycleThemeSmooth()" title="Cycle visual style (1s smooth color shift)">
             <span class="theme-dot"></span>
@@ -418,6 +422,7 @@
           <div class="chapter-studio-bar">
             <div class="chapter-tabs" id="ed-chapter-tabs"></div>
             <div class="chapter-studio-actions">
+              <button type="button" class="btn btn-outline btn-xs" onclick="toggleWritingFocus()" title="Distraction-free writing">⛶ Focus</button>
               <button type="button" class="btn btn-outline btn-xs" onclick="addEditorChapter()">+ Add Chapter</button>
               <button type="button" class="btn btn-ghost btn-xs" onclick="deleteEditorChapter()">Delete Chapter</button>
             </div>
@@ -612,12 +617,36 @@
         </div>
 
         <div class="share-box">
-          <label>2. Download Story Pages as Individual PNG Images (.ZIP)</label>
-          <p class="hint-text">Automatically paginates the story into crisp book pages and downloads <code><span id="zip-filename-preview">story</span>.zip</code>.</p>
-          <button id="download-zip-btn" class="btn btn-primary btn-full" onclick="exportStoryPagesAsZip()">
-            ⬇ Download Story Pages ZIP (PNG per Page)
-          </button>
+          <label>2. Download Interactive Flippable Book App &amp; Page ZIP</label>
+          <div class="btn-row">
+            <button id="download-flipbook-btn" class="btn btn-primary" style="flex:1;" onclick="exportSelfContainedFlipbookHTML()">
+              📖 Download Flippable Book (.HTML App)
+            </button>
+            <button id="download-zip-btn" class="btn btn-outline" onclick="exportStoryPagesAsZip()">
+              ⬇ Pages ZIP
+            </button>
+          </div>
+          <p class="hint-text mt-1">Opens like a standalone book app with its spine color, flips left/right on click, auto-updates from GitHub/cloud when online, and keeps the exact frozen page snapshot from download time when offline.</p>
           <div id="zip-progress-text" class="hint-text mt-1"></div>
+        </div>
+
+        <div class="share-box">
+          <label>Live Flippable Book Preview (Click Left = Previous Page, Click Right = Next Page)</label>
+          <div class="flipbook-stage">
+            <div id="flipbook-scene" class="flipbook-scene" onclick="handleFlipbookClick(event)" title="Click left side for previous page, right side for next page">
+              <div id="flipbook-sheet" class="flipbook-sheet">
+                <div class="flipbook-face">
+                  <div id="flipbook-spine" class="flipbook-spine-bar"></div>
+                  <img id="flipbook-page-img" alt="Book Page" />
+                </div>
+              </div>
+            </div>
+            <div class="flipbook-controls">
+              <button type="button" class="btn btn-outline btn-xs" onclick="flipBookPage(-1)">← Prev</button>
+              <span id="flipbook-page-indicator" class="hint-text">Page 1 / 1</span>
+              <button type="button" class="btn btn-outline btn-xs" onclick="flipBookPage(1)">Next →</button>
+            </div>
+          </div>
         </div>
 
         <div class="share-box">
@@ -630,6 +659,21 @@
       </div>
     </div>
   </div>
+
+  <div id="onboarding-modal" class="onboarding-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="onboarding-title">
+    <section class="onboarding-card">
+      <div class="onboarding-kicker">MARGIN QUICK START</div>
+      <h2 id="onboarding-title">Welcome to your writing archive</h2>
+      <p id="onboarding-copy"></p>
+      <div class="onboarding-progress" id="onboarding-progress"></div>
+      <div class="onboarding-actions">
+        <button class="btn btn-ghost" onclick="closeGettingStarted()">Skip tour</button>
+        <button class="btn btn-primary" id="onboarding-next" onclick="nextGettingStarted()">Next</button>
+      </div>
+    </section>
+  </div>
+
+  <button id="floating-write-button" class="floating-write-button hidden" title="Open writing studio" onclick="openNewStoryEditor()">✎</button>
 
   <!-- TOAST NOTIFICATION -->
   <div id="toast" class="toast hidden"></div>

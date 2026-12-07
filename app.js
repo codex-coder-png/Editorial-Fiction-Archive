@@ -332,6 +332,20 @@ function handleAuthSubmit(e) {
   }
 }
 
+function continueAsGuest() {
+  const guest = {
+    id: 'guest-' + Date.now(),
+    username: 'Guest',
+    pseud: 'Guest Writer',
+    bio: 'Temporary local guest profile',
+    joined: new Date().toISOString().slice(0, 10),
+    isGuest: true
+  };
+  loginUser(guest);
+  showToast('Guest session started. Your work is saved in this browser.');
+  if (!localStorage.getItem('margin_onboarding_seen_v1')) startGettingStarted(false);
+}
+
 function loginUser(account) {
   state.currentUser = account;
   localStorage.setItem(STORAGE_KEYS.SESSION, JSON.stringify(account));
@@ -342,12 +356,14 @@ function logoutAccount() {
   localStorage.removeItem(STORAGE_KEYS.SESSION);
   state.currentUser = null;
   document.getElementById('app-shell').classList.add('hidden');
+  document.getElementById('floating-write-button')?.classList.add('hidden');
   document.getElementById('auth-gate').classList.remove('hidden');
 }
 
 function enterApp() {
   document.getElementById('auth-gate').classList.add('hidden');
   document.getElementById('app-shell').classList.remove('hidden');
+  document.getElementById('floating-write-button')?.classList.remove('hidden');
   document.getElementById('welcome-heading').textContent = `Welcome back, ${state.currentUser.pseud || state.currentUser.username}`;
   checkResumeBanner();
   renderFeed();
@@ -1379,15 +1395,22 @@ function openShareModal(workId) {
   state.shareTargetWorkId = workId;
 
   const safeSlug = sanitizeFilename(work.title);
-  document.getElementById('zip-filename-preview').textContent = safeSlug;
-  document.getElementById('zip-progress-text').textContent = '';
+  const zipPreviewEl = document.getElementById('zip-filename-preview');
+  if (zipPreviewEl) zipPreviewEl.textContent = safeSlug;
+  const zipProgressEl = document.getElementById('zip-progress-text');
+  if (zipProgressEl) zipProgressEl.textContent = '';
 
   // Build self-contained URL hash
   const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(work))));
   const baseUrl = window.location.href.split('#')[0];
-  document.getElementById('share-url-output').value = `${baseUrl}#story=${encoded}`;
+  const shareUrlEl = document.getElementById('share-url-output');
+  if (shareUrlEl) shareUrlEl.value = `${baseUrl}#story=${encoded}`;
 
-  document.getElementById('share-modal').classList.remove('hidden');
+  const modalEl = document.getElementById('share-modal');
+  if (modalEl) modalEl.classList.remove('hidden');
+  if (typeof initFlippableBookPreview === 'function') {
+    initFlippableBookPreview(work);
+  }
 }
 
 function closeShareModal() {
@@ -1944,8 +1967,8 @@ function exportSelfContainedFlipbookHTML() {
     'let pageIdx = 0;',
     'function extractParas(htmlStr){',
     '  const tmp = document.createElement("div");',
-    '  tmp.innerHTML = (htmlStr || "").replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|h1|h2|h3|h4|blockquote|li|tr)>/gi, "\n\n");',
-    '  return (tmp.textContent || "").replace(/\r\n/g, "\n").split(/\n\s*\n/).map(function(p){return p.replace(/[ \t]+/g," ").trim();}).filter(Boolean);',
+    String.raw`  tmp.innerHTML = (htmlStr || "").replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|h1|h2|h3|h4|blockquote|li|tr)>/gi, "\n\n");`,
+    String.raw`  return (tmp.textContent || "").replace(/\r\n/g, "\n").split(/\n\s*\n/).map(function(p){return p.replace(/[ \t]+/g," ").trim();}).filter(Boolean);`,
     '}',
     'function wrapByWidth(ctx, text, maxWidth){',
     '  if(!text) return [""];',
@@ -2010,13 +2033,13 @@ function exportSelfContainedFlipbookHTML() {
     '  if(p.type === "cover"){',
     '    ctx.font = "600 22px system-ui, sans-serif"; ctx.fillStyle = "#78716c";',
     '    ctx.fillText(p.rating.toUpperCase() + "  /  " + p.category + "  /  " + p.fandom, leftX, 165);',
-    '    ctx.fillStyle = "#1c1917"; ctx.font = "bold 58px Georgia, serif";',
+    '    ctx.fillStyle = "#1c1917"; ctx.font = "bold 58px Georgia, Noto Serif, Segoe UI Symbol, Apple Color Emoji, Noto Color Emoji, serif";',
     '    let y = 265; const tLines = wrapByWidth(ctx, p.title, maxW);',
     '    for(let i=0;i<tLines.length;i++){ ctx.fillText(tLines[i], leftX, y); y += 72; }',
     '    ctx.font = "italic 30px Georgia, serif"; ctx.fillStyle = "#44403c";',
     '    ctx.fillText("by " + p.author, leftX, y + 24);',
     '    ctx.fillStyle = spine; ctx.fillRect(leftX, y + 68, 160, 5);',
-    '    ctx.fillStyle = "#292524"; ctx.font = "26px Georgia, serif";',
+    '    ctx.fillStyle = "#292524"; ctx.font = "26px Georgia, Noto Serif, Segoe UI Symbol, Apple Color Emoji, Noto Color Emoji, serif";',
     '    let sy = y + 135; const sLines = wrapByWidth(ctx, p.summary, maxW).slice(0, 12);',
     '    for(let i=0;i<sLines.length;i++){ ctx.fillText(sLines[i], leftX, sy); sy += 42; }',
     '    ctx.fillStyle = "#57534e"; ctx.font = "22px monospace";',
@@ -2028,7 +2051,7 @@ function exportSelfContainedFlipbookHTML() {
     '    ctx.fillText(activeWork.title.toUpperCase(), leftX, 110);',
     '    ctx.fillText(p.chapterHeading, leftX, 144);',
     '    ctx.strokeStyle = "#e7e0d6"; ctx.beginPath(); ctx.moveTo(leftX, 164); ctx.lineTo(W - 96, 164); ctx.stroke();',
-    '    ctx.fillStyle = "#1c1917"; ctx.font = "26px Georgia, serif";',
+    '    ctx.fillStyle = "#1c1917"; ctx.font = "26px Georgia, Noto Serif, Segoe UI Symbol, Apple Color Emoji, Noto Color Emoji, serif";',
     '    let y = 225;',
     '    for(let i=0;i<p.lines.length;i++){ if(p.lines[i]===""){ y+=22; } else { ctx.fillText(p.lines[i], leftX, y); y+=46; } }',
     '  }',

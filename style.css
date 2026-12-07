@@ -1237,3 +1237,23 @@ textarea:focus {
   gap: 12px;
   width: 100%;
 }
+
+
+/* Beginner onboarding */
+.onboarding-backdrop{position:fixed;inset:0;z-index:10000;background:rgba(10,12,16,.68);display:grid;place-items:center;padding:20px}
+.onboarding-card{width:min(520px,100%);background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:18px;padding:30px;box-shadow:0 24px 80px rgba(0,0,0,.3)}
+.onboarding-kicker{font:700 .72rem system-ui;letter-spacing:.16em;color:var(--accent)}
+.onboarding-card h2{font-family:Georgia,serif;font-size:2rem;line-height:1.15;margin:12px 0}
+.onboarding-card p{color:var(--text-muted);line-height:1.75;min-height:92px}
+.onboarding-progress{font:700 .72rem system-ui;letter-spacing:.12em;color:var(--text-muted);margin:18px 0}
+.onboarding-actions{display:flex;justify-content:space-between;gap:10px}
+.floating-write-button{position:fixed;right:24px;bottom:24px;z-index:500;width:58px;height:58px;border:0;border-radius:50%;background:var(--accent);color:var(--accent-contrast);font-size:30px;box-shadow:0 8px 24px rgba(0,0,0,.25);cursor:pointer}
+body.writing-focus-mode #view-editor{position:fixed;z-index:2000;inset:0;overflow:auto;max-width:none;margin:0;padding:22px 4vw;background:var(--bg)}
+body.writing-focus-mode .topbar,body.writing-focus-mode #resume-banner{display:none!important}
+body.writing-focus-mode #view-editor .editor-header{position:sticky;top:0;z-index:5;background:var(--bg);padding:8px 0 14px}
+body.writing-focus-mode #view-editor .editor-grid{display:block;max-width:1100px;margin:auto}
+body.writing-focus-mode #view-editor .editor-grid>.editor-card:first-child{display:none}
+body.writing-focus-mode #view-editor .editor-grid>.editor-card:last-child{min-height:calc(100vh - 130px);padding:clamp(20px,5vw,64px)}
+body.writing-focus-mode #ed-prose-area{min-height:60vh;font-size:1.15rem;line-height:1.9;max-width:850px;margin:22px auto}
+body.writing-focus-mode .editor-toolbar{position:sticky;top:74px;z-index:4;background:var(--surface);padding:12px;border-radius:10px}
+@media(max-width:700px){.onboarding-card{padding:22px}.floating-write-button{right:16px;bottom:16px}}
