@@ -1900,3 +1900,349 @@ function handleFlipbookClick(event) {
     flipBookPage(1);
   }
 }
+
+/* EXPORT STANDALONE FLIPPABLE BOOK APP (.HTML) WITH FROZEN SNAPSHOT + GITHUB LIVE SYNC */
+function exportSelfContainedFlipbookHTML() {
+  const work = state.works.find(w => w.id === state.shareTargetWorkId);
+  if (!work) return;
+
+  const safeTitle = sanitizeFilename(work.title);
+  const cfg = getRelayConfig();
+  const githubArchiveUrl = window.location.protocol !== 'file:'
+    ? new URL('./archive.json', window.location.href).href
+    : '';
+  const downloadedAt = new Date().toLocaleString();
+
+  const snapshotPayload = JSON.stringify(work).replace(/<\/script>/gi, '<\\/script>');
+  const syncConfigPayload = JSON.stringify({
+    workId: work.id,
+    githubArchiveUrl,
+    relayUrl: cfg.mode === 'hybrid' ? (cfg.url || '') : '',
+    relayKey: cfg.mode === 'hybrid' ? (cfg.key || '') : '',
+    downloadedAt
+  });
+
+  const bookAppHTML = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>${escapeHTML(work.title)} — Flippable Book</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: #141210;
+    color: #f5f2eb;
+    font-family: Georgia, serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+    user-select: none;
+  }
+  .book-topbar {
+    width: 100%;
+    max-width: 640px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+    font-family: system-ui, -apple-system, sans-serif;
+    font-size: 13px;
+    color: #c7c0b4;
+  }
+  .sync-pill {
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #23201c;
+    border: 1px solid #3a342d;
+    font-size: 12px;
+  }
+  .book-stage {
+    perspective: 2000px;
+    width: 100%;
+    max-width: 560px;
+    aspect-ratio: 3 / 4;
+    cursor: pointer;
+    position: relative;
+  }
+  .book-sheet {
+    width: 100%;
+    height: 100%;
+    position: relative;
+    transform-style: preserve-3d;
+    transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+    transform-origin: left center;
+  }
+  .book-sheet.flip-next {
+    transform: rotateY(-18deg);
+  }
+  .book-sheet.flip-prev {
+    transform: rotateY(14deg);
+  }
+  .book-cover-frame {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    border-radius: 6px 14px 14px 6px;
+    overflow: hidden;
+    box-shadow: 0 22px 50px rgba(0, 0, 0, 0.65), inset 0 0 0 1px rgba(255,255,255,0.08);
+    background: #faf7f2;
+  }
+  .book-spine {
+    width: 22px;
+    height: 100%;
+    flex-shrink: 0;
+    background: linear-gradient(90deg, rgba(0,0,0,0.32), rgba(255,255,255,0.14) 45%, rgba(0,0,0,0.28)), var(--spine, #991b1b);
+    box-shadow: inset -3px 0 6px rgba(0,0,0,0.25);
+  }
+  canvas#page-canvas {
+    width: calc(100% - 22px);
+    height: 100%;
+    display: block;
+  }
+  .book-controls {
+    margin-top: 14px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font-family: system-ui, -apple-system, sans-serif;
+  }
+  button {
+    background: #26221e;
+    color: #f5f2eb;
+    border: 1px solid #443d35;
+    padding: 7px 14px;
+    border-radius: 6px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  button:hover { background: #342f29; }
+</style>
+</head>
+<body>
+  <div class="book-topbar">
+    <span id="book-header-title">${escapeHTML(work.title)}</span>
+    <span id="sync-status" class="sync-pill">Snapshot from ${escapeHTML(downloadedAt)}</span>
+  </div>
+
+  <div class="book-stage" id="book-stage" title="Click left half for previous page, right half for next page">
+    <div class="book-sheet" id="book-sheet">
+      <div class="book-cover-frame" id="book-frame">
+        <div class="book-spine" id="book-spine"></div>
+        <canvas id="page-canvas" width="1200" height="1600"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="book-controls">
+    <button onclick="turnPage(-1)">← Previous Page</button>
+    <span id="page-counter">Page 1 of 1</span>
+    <button onclick="turnPage(1)">Next Page →</button>
+  </div>
+
+<script>
+  const FROZEN_WORK = ${snapshotPayload};
+  const SYNC_CFG = ${syncConfigPayload};
+  let activeWork = JSON.parse(JSON.stringify(FROZEN_WORK));
+  let pages = [];
+  let pageIdx = 0;
+
+  function wrapLines(text, maxChars) {
+    const words = (text || '').split(/\s+/);
+    const out = [];
+    let cur = '';
+    words.forEach(w => {
+      if ((cur + ' ' + w).trim().length > maxChars) {
+        out.push(cur.trim());
+        cur = w;
+      } else {
+        cur = (cur + ' ' + w).trim();
+      }
+    });
+    if (cur) out.push(cur);
+    return out;
+  }
+
+  function buildPages(work) {
+    const result = [{
+      type: 'cover',
+      title: work.title,
+      author: work.isAnonymous ? 'Anonymous Writer' : (work.pseud || work.author || 'Archivist'),
+      fandom: work.fandom || 'Original Work',
+      rating: work.rating || 'Not Rated',
+      category: work.category || 'Gen',
+      tags: work.tags || [],
+      summary: work.summary || ''
+    }];
+
+    const tmp = document.createElement('div');
+    const linesPerPage = 26;
+    const maxCharsPerLine = 68;
+
+    (work.chapters || []).forEach((ch, cIdx) => {
+      tmp.innerHTML = ch.content || '';
+      const rawParas = Array.from(tmp.querySelectorAll('p, blockquote, h3, div')).map(el => el.textContent.trim()).filter(Boolean);
+      if (rawParas.length === 0 && tmp.textContent.trim()) rawParas.push(tmp.textContent.trim());
+
+      const wrapped = [];
+      rawParas.forEach(p => {
+        wrapLines(p, maxCharsPerLine).forEach(line => wrapped.push(line));
+        wrapped.push('');
+      });
+
+      for (let i = 0; i < wrapped.length; i += linesPerPage) {
+        result.push({
+          type: 'text',
+          chapterHeading: (cIdx + 1) + '. ' + (ch.title || 'Chapter ' + (cIdx + 1)),
+          lines: wrapped.slice(i, i + linesPerPage)
+        });
+      }
+    });
+    return result;
+  }
+
+  function drawCurrentPage() {
+    const canvas = document.getElementById('page-canvas');
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width;
+    const H = canvas.height;
+    const p = pages[pageIdx] || pages[0];
+    const spineColor = activeWork.spineColor || '#991b1b';
+
+    document.getElementById('book-spine').style.setProperty('--spine', spineColor);
+    document.getElementById('book-header-title').textContent = activeWork.title;
+    document.getElementById('page-counter').textContent = 'Page ' + (pageIdx + 1) + ' of ' + pages.length;
+
+    ctx.fillStyle = '#faf7f2';
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.strokeStyle = '#d6ccc2';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(48, 48, W - 96, H - 96);
+
+    if (p.type === 'cover') {
+      ctx.font = '600 22px system-ui, sans-serif';
+      ctx.fillStyle = '#78716c';
+      ctx.fillText(p.rating.toUpperCase() + '  •  ' + p.category + '  •  ' + p.fandom, 96, 165);
+
+      ctx.fillStyle = '#1c1917';
+      ctx.font = 'bold 62px Georgia, serif';
+      let y = 265;
+      wrapLines(p.title, 26).forEach(tl => {
+        ctx.fillText(tl, 96, y);
+        y += 74;
+      });
+
+      ctx.font = 'italic 32px Georgia, serif';
+      ctx.fillStyle = '#44403c';
+      ctx.fillText('by ' + p.author, 96, y + 24);
+
+      ctx.fillStyle = spineColor;
+      ctx.fillRect(96, y + 68, 160, 5);
+
+      ctx.fillStyle = '#292524';
+      ctx.font = '28px Georgia, serif';
+      let sy = y + 135;
+      wrapLines(p.summary, 58).slice(0, 10).forEach(sl => {
+        ctx.fillText(sl, 96, sy);
+        sy += 42;
+      });
+
+      ctx.fillStyle = '#57534e';
+      ctx.font = '22px monospace';
+      let ty = H - 235;
+      wrapLines((p.tags || []).map(t => '#' + t).join('  '), 64).slice(0, 3).forEach(tl => {
+        ctx.fillText(tl, 96, ty);
+        ty += 34;
+      });
+    } else {
+      ctx.fillStyle = '#78716c';
+      ctx.font = '600 20px system-ui, sans-serif';
+      ctx.fillText(activeWork.title.toUpperCase(), 96, 110);
+      ctx.fillText(p.chapterHeading, 96, 144);
+
+      ctx.strokeStyle = '#e7e0d6';
+      ctx.beginPath();
+      ctx.moveTo(96, 164);
+      ctx.lineTo(W - 96, 164);
+      ctx.stroke();
+
+      ctx.fillStyle = '#1c1917';
+      ctx.font = '29px Georgia, serif';
+      let y = 225;
+      p.lines.forEach(line => {
+        if (line === '') y += 22;
+        else { ctx.fillText(line, 96, y); y += 45; }
+      });
+    }
+
+    ctx.fillStyle = '#78716c';
+    ctx.font = '20px monospace';
+    ctx.fillText('Margin Book Edition  —  Page ' + (pageIdx + 1) + ' of ' + pages.length, 96, H - 80);
+  }
+
+  function turnPage(delta) {
+    const next = pageIdx + delta;
+    if (next < 0 || next >= pages.length) return;
+    const sheet = document.getElementById('book-sheet');
+    sheet.classList.add(delta > 0 ? 'flip-next' : 'flip-prev');
+    pageIdx = next;
+    drawCurrentPage();
+    setTimeout(() => sheet.classList.remove('flip-next', 'flip-prev'), 220);
+  }
+
+  document.getElementById('book-stage').addEventListener('click', (e) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    turnPage((e.clientX - rect.left) < rect.width / 2 ? -1 : 1);
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft') turnPage(-1);
+    if (e.key === 'ArrowRight') turnPage(1);
+  });
+
+  async function tryLiveUpdateFromGitHub() {
+    const status = document.getElementById('sync-status');
+    const sources = [];
+    if (SYNC_CFG.relayUrl) sources.push({ url: SYNC_CFG.relayUrl, key: SYNC_CFG.relayKey });
+    if (SYNC_CFG.githubArchiveUrl) sources.push({ url: SYNC_CFG.githubArchiveUrl, key: '' });
+
+    for (const src of sources) {
+      try {
+        const headers = src.key ? { 'X-Master-Key': src.key } : {};
+        const res = await fetch(src.url, { headers, cache: 'no-store' });
+        if (!res.ok) continue;
+        const data = await res.json();
+        const works = Array.isArray(data) ? data : (data.record?.works || data.works || []);
+        const match = works.find(w => w.id === SYNC_CFG.workId);
+        if (match && Array.isArray(match.chapters)) {
+          activeWork = match;
+          pages = buildPages(activeWork);
+          if (pageIdx >= pages.length) pageIdx = pages.length - 1;
+          drawCurrentPage();
+          status.textContent = '● Live Synced from GitHub (' + pages.length + ' pages)';
+          return;
+        }
+      } catch (e) {
+        // Offline or unreachable — keep exact frozen snapshot from download time
+      }
+    }
+    status.textContent = 'Offline Snapshot (' + pages.length + ' pages · ' + SYNC_CFG.downloadedAt + ')';
+  }
+
+  pages = buildPages(activeWork);
+  drawCurrentPage();
+  tryLiveUpdateFromGitHub();
+<\/script>
+</body>
+</html>`;
+
+  const blob = new Blob([bookAppHTML], { type: 'text/html;charset=utf-8' });
+  triggerDownload(blob, `${safeTitle}_Flippable_Book.html`);
+  showToast(`Downloaded ${safeTitle}_Flippable_Book.html!`);
+}

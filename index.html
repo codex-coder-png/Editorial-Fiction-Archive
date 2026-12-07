@@ -612,15 +612,21 @@
         </div>
 
         <div class="share-box">
-          <label>2. Download Story Pages as Individual PNG Images (.ZIP)</label>
+          <label>2. Download Interactive Flippable Book App &amp; Page ZIP</label>
           <p class="hint-text">Automatically paginates the story into crisp book pages and downloads <code><span id="zip-filename-preview">story</span>.zip</code>.</p>
-          <button id="download-zip-btn" class="btn btn-primary btn-full" onclick="exportStoryPagesAsZip()">
-            ⬇ Download Story Pages ZIP (PNG per Page)
-          </button>
+          <div class="btn-row">
+            <button id="download-flipbook-btn" class="btn btn-primary" style="flex:1;" onclick="exportSelfContainedFlipbookHTML()">
+              📖 Download Flippable Book (.HTML App)
+            </button>
+            <button id="download-zip-btn" class="btn btn-outline" onclick="exportStoryPagesAsZip()">
+              ⬇ Pages ZIP
+            </button>
+          </div>
+          <p class="hint-text mt-1">The downloadable Flippable Book opens like a standalone book app with its spine color, flips left/right on click, auto-updates from GitHub/cloud when online, and keeps the exact frozen page snapshot from download time when offline.</p>
           <div id="zip-progress-text" class="hint-text mt-1"></div>
         </div>
         <div class="share-box">
-          <label>Flippable Book Preview (Click Left = Previous Page, Click Right = Next Page)</label>
+          <label>Live Flippable Book Preview (Click Left = Previous Page, Click Right = Next Page)</label>
           <div class="flipbook-stage">
             <div id="flipbook-scene" class="flipbook-scene" onclick="handleFlipbookClick(event)" title="Click left side for previous page, right side for next page">
               <div id="flipbook-sheet" class="flipbook-sheet">
