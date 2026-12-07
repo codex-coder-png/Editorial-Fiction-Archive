@@ -1472,10 +1472,53 @@ async function exportStoryPagesAsZip() {
   }
 }
 
+function extractChapterParagraphs(htmlStr) {
+  const tmp = document.createElement('div');
+  tmp.innerHTML = (htmlStr || '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|h1|h2|h3|h4|blockquote|li|tr)>/gi, '\n\n');
+  const rawText = (tmp.textContent || '').replace(/\r\n/g, '\n');
+  return rawText
+    .split(/\n\s*\n/)
+    .map(p => p.replace(/[ \t]+/g, ' ').trim())
+    .filter(Boolean);
+}
+
+function wrapLineByPixelWidth(ctx, text, maxWidth) {
+  if (!text) return [''];
+  const words = text.split(' ');
+  const lines = [];
+  let current = '';
+
+  for (const word of words) {
+    const candidate = current ? `${current} ${word}` : word;
+    if (ctx.measureText(candidate).width <= maxWidth) {
+      current = candidate;
+    } else {
+      if (current) lines.push(current);
+      if (ctx.measureText(word).width > maxWidth) {
+        let chunk = '';
+        for (const ch of Array.from(word)) {
+          const testChunk = chunk + ch;
+          if (ctx.measureText(testChunk).width <= maxWidth) {
+            chunk = testChunk;
+          } else {
+            if (chunk) lines.push(chunk);
+            chunk = ch;
+          }
+        }
+        current = chunk;
+      } else {
+        current = word;
+      }
+    }
+  }
+  if (current) lines.push(current);
+  return lines;
+}
+
 function paginateStoryForCanvas(work) {
-  const pages = [];
-  // Page 1: Cover / Bookplate Page
-  pages.push({
+  const pages = [{
     type: 'cover',
     title: work.title,
     author: work.isAnonymous ? 'Anonymous Writer' : (work.pseud || work.author),
@@ -1484,41 +1527,31 @@ function paginateStoryForCanvas(work) {
     category: work.category,
     tags: work.tags || [],
     summary: work.summary || ''
-  });
+  }];
 
-  // Extract clean paragraphs across all chapters
-  const tmp = document.createElement('div');
-  const linesPerPage = 26;
-  const maxCharsPerLine = 68;
+  const measureCanvas = document.createElement('canvas');
+  measureCanvas.width = 1200;
+  measureCanvas.height = 1600;
+  const ctx = measureCanvas.getContext('2d');
+  ctx.font = '26px Georgia, serif';
 
-  work.chapters.forEach((ch, cIdx) => {
-    tmp.innerHTML = ch.content || '';
-    const rawParas = Array.from(tmp.querySelectorAll('p, blockquote, h3, div')).map(el => el.textContent.trim()).filter(Boolean);
-    if (rawParas.length === 0 && tmp.textContent.trim()) {
-      rawParas.push(tmp.textContent.trim());
-    }
+  const maxTextWidth = 980;
+  const maxLinesPerPage = 24;
 
-    const wrappedLines = [];
-    rawParas.forEach(p => {
-      const words = p.split(/\s+/);
-      let cur = '';
-      words.forEach(w => {
-        if ((cur + ' ' + w).trim().length > maxCharsPerLine) {
-          wrappedLines.push(cur.trim());
-          cur = w;
-        } else {
-          cur = (cur + ' ' + w).trim();
-        }
-      });
-      if (cur) wrappedLines.push(cur);
-      wrappedLines.push(''); // Paragraph spacing
+  (work.chapters || []).forEach((ch, cIdx) => {
+    const paras = extractChapterParagraphs(ch.content || '');
+    const allLines = [];
+    paras.forEach(p => {
+      wrapLineByPixelWidth(ctx, p, maxTextWidth).forEach(wl => allLines.push(wl));
+      allLines.push('');
     });
+    if (allLines.length === 0) allLines.push('');
 
-    for (let i = 0; i < wrappedLines.length; i += linesPerPage) {
+    for (let i = 0; i < allLines.length; i += maxLinesPerPage) {
       pages.push({
         type: 'text',
         chapterHeading: `${cIdx + 1}. ${ch.title || 'Chapter ' + (cIdx + 1)}`,
-        lines: wrappedLines.slice(i, i + linesPerPage)
+        lines: allLines.slice(i, i + maxLinesPerPage)
       });
     }
   });
@@ -1535,112 +1568,86 @@ function renderBookPageToPNG(work, pageData, pageNum, totalPages) {
     canvas.height = H;
     const ctx = canvas.getContext('2d');
 
-    // Archival paper backdrop
     ctx.fillStyle = '#faf7f2';
     ctx.fillRect(0, 0, W, H);
 
-    // Left book spine accent strip
     ctx.fillStyle = work.spineColor || '#991b1b';
     ctx.fillRect(0, 0, 26, H);
 
-    // Subtle page border
     ctx.strokeStyle = '#d6ccc2';
     ctx.lineWidth = 2;
     ctx.strokeRect(56, 56, W - 112, H - 112);
 
-    ctx.fillStyle = '#1c1917';
+    const leftX = 110;
+    const maxWidth = 980;
 
     if (pageData.type === 'cover') {
-      ctx.font = '600 22px Inter, sans-serif';
+      ctx.font = '600 22px system-ui, sans-serif';
       ctx.fillStyle = '#78716c';
-      ctx.fillText(`${pageData.rating.toUpperCase()}  •  ${pageData.category}  •  ${pageData.fandom}`, 110, 170);
+      ctx.fillText(`${pageData.rating.toUpperCase()}  •  ${pageData.category}  •  ${pageData.fandom}`, leftX, 170);
 
-      // Wrapped Title
       ctx.fillStyle = '#1c1917';
-      ctx.font = 'bold 64px Georgia, serif';
-      const titleLines = wrapCanvasText(pageData.title, 26);
+      ctx.font = 'bold 58px Georgia, serif';
       let y = 270;
-      titleLines.forEach(tl => {
-        ctx.fillText(tl, 110, y);
-        y += 76;
+      wrapLineByPixelWidth(ctx, pageData.title, maxWidth).forEach(tl => {
+        ctx.fillText(tl, leftX, y);
+        y += 72;
       });
 
-      ctx.font = 'italic 32px Georgia, serif';
+      ctx.font = 'italic 30px Georgia, serif';
       ctx.fillStyle = '#44403c';
-      ctx.fillText(`by ${pageData.author}`, 110, y + 24);
+      ctx.fillText(`by ${pageData.author}`, leftX, y + 24);
 
-      // Divider
       ctx.fillStyle = work.spineColor || '#991b1b';
-      ctx.fillRect(110, y + 70, 160, 5);
+      ctx.fillRect(leftX, y + 68, 160, 5);
 
-      // Summary
       ctx.fillStyle = '#292524';
-      ctx.font = '28px Georgia, serif';
-      let sy = y + 140;
-      wrapCanvasText(pageData.summary, 58).slice(0, 10).forEach(sl => {
-        ctx.fillText(sl, 110, sy);
+      ctx.font = '26px Georgia, serif';
+      let sy = y + 135;
+      wrapLineByPixelWidth(ctx, pageData.summary, maxWidth).slice(0, 12).forEach(sl => {
+        ctx.fillText(sl, leftX, sy);
         sy += 42;
       });
 
-      // Tags
       ctx.fillStyle = '#57534e';
       ctx.font = '22px monospace';
-      const tagStr = pageData.tags.map(t => '#' + t).join('  ');
+      const tagStr = (pageData.tags || []).map(t => '#' + t).join('  ');
       let ty = H - 240;
-      wrapCanvasText(tagStr, 66).slice(0, 3).forEach(tl => {
-        ctx.fillText(tl, 110, ty);
+      wrapLineByPixelWidth(ctx, tagStr, maxWidth).slice(0, 3).forEach(tl => {
+        ctx.fillText(tl, leftX, ty);
         ty += 34;
       });
     } else {
-      // Running header
       ctx.fillStyle = '#78716c';
-      ctx.font = '600 20px Inter, sans-serif';
-      ctx.fillText(work.title.toUpperCase(), 110, 115);
-      ctx.fillText(pageData.chapterHeading, 110, 148);
+      ctx.font = '600 20px system-ui, sans-serif';
+      ctx.fillText(work.title.toUpperCase(), leftX, 115);
+      ctx.fillText(pageData.chapterHeading, leftX, 148);
 
       ctx.strokeStyle = '#e7e0d6';
       ctx.beginPath();
-      ctx.moveTo(110, 168);
+      ctx.moveTo(leftX, 168);
       ctx.lineTo(W - 110, 168);
       ctx.stroke();
 
-      // Body prose
       ctx.fillStyle = '#1c1917';
-      ctx.font = '29px Georgia, serif';
-      let y = 230;
+      ctx.font = '26px Georgia, serif';
+      let y = 228;
       pageData.lines.forEach(line => {
         if (line === '') {
           y += 22;
         } else {
-          ctx.fillText(line, 110, y);
-          y += 45;
+          ctx.fillText(line, leftX, y);
+          y += 46;
         }
       });
     }
 
-    // Footer page folio
     ctx.fillStyle = '#78716c';
     ctx.font = '20px monospace';
-    ctx.fillText(`Margin Archive  —  Page ${pageNum} of ${totalPages}`, 110, H - 85);
+    ctx.fillText(`Margin Archive  —  Page ${pageNum} of ${totalPages}`, leftX, H - 85);
 
     canvas.toBlob(blob => resolve(blob), 'image/png');
   });
-}
-
-function wrapCanvasText(text, maxChars) {
-  const words = (text || '').split(/\s+/);
-  const lines = [];
-  let cur = '';
-  words.forEach(w => {
-    if ((cur + ' ' + w).trim().length > maxChars) {
-      lines.push(cur.trim());
-      cur = w;
-    } else {
-      cur = (cur + ' ' + w).trim();
-    }
-  });
-  if (cur) lines.push(cur);
-  return lines;
 }
 
 /* ==========================================================================
@@ -1901,7 +1908,6 @@ function handleFlipbookClick(event) {
   }
 }
 
-/* EXPORT STANDALONE FLIPPABLE BOOK APP (.HTML) WITH FROZEN SNAPSHOT + GITHUB LIVE SYNC */
 function exportSelfContainedFlipbookHTML() {
   const work = state.works.find(w => w.id === state.shareTargetWorkId);
   if (!work) return;
@@ -1978,12 +1984,8 @@ function exportSelfContainedFlipbookHTML() {
     transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
     transform-origin: left center;
   }
-  .book-sheet.flip-next {
-    transform: rotateY(-18deg);
-  }
-  .book-sheet.flip-prev {
-    transform: rotateY(14deg);
-  }
+  .book-sheet.flip-next { transform: rotateY(-18deg); }
+  .book-sheet.flip-prev { transform: rotateY(14deg); }
   .book-cover-frame {
     width: 100%;
     height: 100%;
@@ -2052,20 +2054,47 @@ function exportSelfContainedFlipbookHTML() {
   let pages = [];
   let pageIdx = 0;
 
-  function wrapLines(text, maxChars) {
-    const words = (text || '').split(/\s+/);
-    const out = [];
+  function extractParas(htmlStr) {
+    const tmp = document.createElement('div');
+    tmp.innerHTML = (htmlStr || '')
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<\/(p|div|h1|h2|h3|h4|blockquote|li|tr)>/gi, '\n\n');
+    return (tmp.textContent || '').replace(/\r\n/g, '\n')
+      .split(/\n\s*\n/)
+      .map(p => p.replace(/[ \t]+/g, ' ').trim())
+      .filter(Boolean);
+  }
+
+  function wrapByWidth(ctx, text, maxWidth) {
+    if (!text) return [''];
+    const words = text.split(' ');
+    const lines = [];
     let cur = '';
-    words.forEach(w => {
-      if ((cur + ' ' + w).trim().length > maxChars) {
-        out.push(cur.trim());
-        cur = w;
+    for (const word of words) {
+      const candidate = cur ? cur + ' ' + word : word;
+      if (ctx.measureText(candidate).width <= maxWidth) {
+        cur = candidate;
       } else {
-        cur = (cur + ' ' + w).trim();
+        if (cur) lines.push(cur);
+        if (ctx.measureText(word).width > maxWidth) {
+          let chunk = '';
+          for (const ch of Array.from(word)) {
+            const testChunk = chunk + ch;
+            if (ctx.measureText(testChunk).width <= maxWidth) {
+              chunk = testChunk;
+            } else {
+              if (chunk) lines.push(chunk);
+              chunk = ch;
+            }
+          }
+          cur = chunk;
+        } else {
+          cur = word;
+        }
       }
-    });
-    if (cur) out.push(cur);
-    return out;
+    }
+    if (cur) lines.push(cur);
+    return lines;
   }
 
   function buildPages(work) {
@@ -2080,20 +2109,23 @@ function exportSelfContainedFlipbookHTML() {
       summary: work.summary || ''
     }];
 
-    const tmp = document.createElement('div');
-    const linesPerPage = 26;
-    const maxCharsPerLine = 68;
+    const mCanvas = document.createElement('canvas');
+    mCanvas.width = 1200;
+    mCanvas.height = 1600;
+    const mCtx = mCanvas.getContext('2d');
+    mCtx.font = '26px Georgia, serif';
+
+    const maxWidth = 980;
+    const linesPerPage = 24;
 
     (work.chapters || []).forEach((ch, cIdx) => {
-      tmp.innerHTML = ch.content || '';
-      const rawParas = Array.from(tmp.querySelectorAll('p, blockquote, h3, div')).map(el => el.textContent.trim()).filter(Boolean);
-      if (rawParas.length === 0 && tmp.textContent.trim()) rawParas.push(tmp.textContent.trim());
-
+      const paras = extractParas(ch.content || '');
       const wrapped = [];
-      rawParas.forEach(p => {
-        wrapLines(p, maxCharsPerLine).forEach(line => wrapped.push(line));
+      paras.forEach(p => {
+        wrapByWidth(mCtx, p, maxWidth).forEach(line => wrapped.push(line));
         wrapped.push('');
       });
+      if (wrapped.length === 0) wrapped.push('');
 
       for (let i = 0; i < wrapped.length; i += linesPerPage) {
         result.push({
@@ -2113,6 +2145,8 @@ function exportSelfContainedFlipbookHTML() {
     const H = canvas.height;
     const p = pages[pageIdx] || pages[0];
     const spineColor = activeWork.spineColor || '#991b1b';
+    const leftX = 96;
+    const maxWidth = 980;
 
     document.getElementById('book-spine').style.setProperty('--spine', spineColor);
     document.getElementById('book-header-title').textContent = activeWork.title;
@@ -2128,62 +2162,62 @@ function exportSelfContainedFlipbookHTML() {
     if (p.type === 'cover') {
       ctx.font = '600 22px system-ui, sans-serif';
       ctx.fillStyle = '#78716c';
-      ctx.fillText(p.rating.toUpperCase() + '  •  ' + p.category + '  •  ' + p.fandom, 96, 165);
+      ctx.fillText(p.rating.toUpperCase() + '  •  ' + p.category + '  •  ' + p.fandom, leftX, 165);
 
       ctx.fillStyle = '#1c1917';
-      ctx.font = 'bold 62px Georgia, serif';
+      ctx.font = 'bold 58px Georgia, serif';
       let y = 265;
-      wrapLines(p.title, 26).forEach(tl => {
-        ctx.fillText(tl, 96, y);
-        y += 74;
+      wrapByWidth(ctx, p.title, maxWidth).forEach(tl => {
+        ctx.fillText(tl, leftX, y);
+        y += 72;
       });
 
-      ctx.font = 'italic 32px Georgia, serif';
+      ctx.font = 'italic 30px Georgia, serif';
       ctx.fillStyle = '#44403c';
-      ctx.fillText('by ' + p.author, 96, y + 24);
+      ctx.fillText('by ' + p.author, leftX, y + 24);
 
       ctx.fillStyle = spineColor;
-      ctx.fillRect(96, y + 68, 160, 5);
+      ctx.fillRect(leftX, y + 68, 160, 5);
 
       ctx.fillStyle = '#292524';
-      ctx.font = '28px Georgia, serif';
+      ctx.font = '26px Georgia, serif';
       let sy = y + 135;
-      wrapLines(p.summary, 58).slice(0, 10).forEach(sl => {
-        ctx.fillText(sl, 96, sy);
+      wrapByWidth(ctx, p.summary, maxWidth).slice(0, 12).forEach(sl => {
+        ctx.fillText(sl, leftX, sy);
         sy += 42;
       });
 
       ctx.fillStyle = '#57534e';
       ctx.font = '22px monospace';
       let ty = H - 235;
-      wrapLines((p.tags || []).map(t => '#' + t).join('  '), 64).slice(0, 3).forEach(tl => {
-        ctx.fillText(tl, 96, ty);
+      wrapByWidth(ctx, (p.tags || []).map(t => '#' + t).join('  '), maxWidth).slice(0, 3).forEach(tl => {
+        ctx.fillText(tl, leftX, ty);
         ty += 34;
       });
     } else {
       ctx.fillStyle = '#78716c';
       ctx.font = '600 20px system-ui, sans-serif';
-      ctx.fillText(activeWork.title.toUpperCase(), 96, 110);
-      ctx.fillText(p.chapterHeading, 96, 144);
+      ctx.fillText(activeWork.title.toUpperCase(), leftX, 110);
+      ctx.fillText(p.chapterHeading, leftX, 144);
 
       ctx.strokeStyle = '#e7e0d6';
       ctx.beginPath();
-      ctx.moveTo(96, 164);
+      ctx.moveTo(leftX, 164);
       ctx.lineTo(W - 96, 164);
       ctx.stroke();
 
       ctx.fillStyle = '#1c1917';
-      ctx.font = '29px Georgia, serif';
+      ctx.font = '26px Georgia, serif';
       let y = 225;
       p.lines.forEach(line => {
         if (line === '') y += 22;
-        else { ctx.fillText(line, 96, y); y += 45; }
+        else { ctx.fillText(line, leftX, y); y += 46; }
       });
     }
 
     ctx.fillStyle = '#78716c';
     ctx.font = '20px monospace';
-    ctx.fillText('Margin Book Edition  —  Page ' + (pageIdx + 1) + ' of ' + pages.length, 96, H - 80);
+    ctx.fillText('Margin Book Edition  —  Page ' + (pageIdx + 1) + ' of ' + pages.length, leftX, H - 80);
   }
 
   function turnPage(delta) {
