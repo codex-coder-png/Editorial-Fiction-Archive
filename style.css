@@ -1193,7 +1193,6 @@ textarea:focus {
   align-items: center;
   gap: 10px;
 }
-
 .flipbook-scene {
   perspective: 1600px;
   width: 100%;
@@ -1201,7 +1200,6 @@ textarea:focus {
   aspect-ratio: 3 / 4;
   cursor: pointer;
 }
-
 .flipbook-sheet {
   width: 100%;
   height: 100%;
@@ -1210,11 +1208,7 @@ textarea:focus {
   transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
   transform-origin: left center;
 }
-
-.flipbook-sheet.flipped {
-  transform: rotateY(-180deg);
-}
-
+.flipbook-sheet.flipped { transform: rotateY(-180deg); }
 .flipbook-face {
   position: absolute;
   inset: 0;
@@ -1224,21 +1218,18 @@ textarea:focus {
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.22);
   display: flex;
 }
-
 .flipbook-spine-bar {
   width: 14px;
   height: 100%;
   background: var(--book-spine, var(--accent));
   flex-shrink: 0;
 }
-
 .flipbook-face img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
 }
-
 .flipbook-controls {
   display: flex;
   align-items: center;
