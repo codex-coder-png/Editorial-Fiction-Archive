@@ -1388,6 +1388,7 @@ function openShareModal(workId) {
   document.getElementById('share-url-output').value = `${baseUrl}#story=${encoded}`;
 
   document.getElementById('share-modal').classList.remove('hidden');
+  initFlippableBookPreview(work);
 }
 
 function closeShareModal() {
@@ -1839,4 +1840,63 @@ function showToast(msg) {
   t.classList.remove('hidden');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.add('hidden'), 2800);
+}
+
+
+let flipbookPagesData = [];
+let flipbookPageIdx = 0;
+let flipbookWorkRef = null;
+
+async function initFlippableBookPreview(work) {
+  flipbookWorkRef = work;
+  flipbookPageIdx = 0;
+  flipbookPagesData = paginateStoryForCanvas(work);
+  const spineEl = document.getElementById('flipbook-spine');
+  if (spineEl) spineEl.style.setProperty('--book-spine', work.spineColor || '#991b1b');
+  await renderFlipbookPage(0, 0);
+}
+
+async function renderFlipbookPage(newIdx, dir = 1) {
+  if (!flipbookWorkRef || !flipbookPagesData.length) return;
+  const clamped = Math.max(0, Math.min(flipbookPagesData.length - 1, newIdx));
+  flipbookPageIdx = clamped;
+
+  const sheet = document.getElementById('flipbook-sheet');
+  const img = document.getElementById('flipbook-page-img');
+  const ind = document.getElementById('flipbook-page-indicator');
+
+  if (sheet && dir !== 0) {
+    sheet.classList.add('flipped');
+  }
+
+  const blob = await renderBookPageToPNG(flipbookWorkRef, flipbookPagesData[flipbookPageIdx], flipbookPageIdx + 1, flipbookPagesData.length);
+  const prevUrl = img?.dataset.blobUrl;
+  if (prevUrl) URL.revokeObjectURL(prevUrl);
+  const url = URL.createObjectURL(blob);
+
+  if (img) {
+    img.src = url;
+    img.dataset.blobUrl = url;
+  }
+  if (ind) {
+    ind.textContent = `Page ${flipbookPageIdx + 1} / ${flipbookPagesData.length}`;
+  }
+
+  if (sheet) {
+    setTimeout(() => sheet.classList.remove('flipped'), 180);
+  }
+}
+
+function flipBookPage(delta) {
+  renderFlipbookPage(flipbookPageIdx + delta, delta);
+}
+
+function handleFlipbookClick(event) {
+  const rect = event.currentTarget.getBoundingClientRect();
+  const clickX = event.clientX - rect.left;
+  if (clickX < rect.width / 2) {
+    flipBookPage(-1);
+  } else {
+    flipBookPage(1);
+  }
 }
